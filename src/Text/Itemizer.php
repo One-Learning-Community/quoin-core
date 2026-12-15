@@ -59,7 +59,7 @@ final class Itemizer
                     $pending = null;
                 }
                 $box = $this->mathBox($span->math, $style, false);
-                $items[] = new InlineItem('word', '', $font, $style->fontSize, $box->width, $style, $span->href, false, false, $box);
+                $items[] = new InlineItem('word', '', $font, $style->fontSize, $box->width, $style, $span->href, false, false, $box, formula: $span->math, formulaAlt: $span->mathAlt);
                 $atStart = false;
                 continue;
             }
@@ -181,6 +181,42 @@ final class Itemizer
             false,
             true,
         );
+    }
+
+    /**
+     * Gives each item of a link the text of the whole link it belongs to (consecutive items with one href), so
+     * a link that wraps over lines, or pages, is described by all of it on every piece.
+     *
+     * @param list<InlineItem> $items
+     * @return list<InlineItem>
+     */
+    public static function withLinkText(array $items): array
+    {
+        $out = [];
+        $count = count($items);
+        for ($i = 0; $i < $count;) {
+            $href = $items[$i]->href;
+            $j = $i;
+            if ($href !== null) {
+                while ($j + 1 < $count && $items[$j + 1]->href === $href) {
+                    $j++;
+                }
+                $text = '';
+                for ($k = $i; $k <= $j; $k++) {
+                    $item = $items[$k];
+                    $text .= match (true) {
+                        $item->kind === 'break' => ' ',
+                        $item->formula !== null => ' ' . FormulaAlt::of($item->formula, $item->formulaAlt) . ' ',
+                        default => $item->text,
+                    };
+                }
+                $text = trim((string) preg_replace('/\s+/u', ' ', $text));
+            }
+            for (; $i <= $j; $i++) {
+                $out[] = $href === null ? $items[$i] : $items[$i]->withLinkText($text);
+            }
+        }
+        return $out;
     }
 
     /**

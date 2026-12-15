@@ -98,6 +98,12 @@ final class HtmlWriter implements TreeVisitor
         $this->resolver = $this->themes->documentStyles();
     }
 
+    /** A formula's alt() as MathML's alttext attribute; none when it has no alt of its own (the MathML reads as it is). */
+    private static function altText(string $mathml, string $alt): string
+    {
+        return $alt === '' ? $mathml : '<math alttext="' . self::esc($alt) . '" ' . substr($mathml, strlen('<math '));
+    }
+
     public static function esc(string $s): string
     {
         return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
@@ -589,7 +595,7 @@ final class HtmlWriter implements TreeVisitor
         if ($span->math !== null) {
             // An inline equation: MathML inherits the paragraph's size and color; a span's own are on a wrapper.
             $this->hasEquation = true;
-            $body = MathmlWriter::write($span->math, false);
+            $body = self::altText(MathmlWriter::write($span->math, false), $span->mathAlt);
             $diff = array_intersect_key($diff, array_flip(['color', 'font-size', 'background-color']));
         }
         $code = StyleName::leads($span->styleName, 'code');
@@ -692,7 +698,7 @@ final class HtmlWriter implements TreeVisitor
             TextAlign::Right => 'margin-left:auto',
             default => null,
         };
-        $math = MathmlWriter::write($n->math(), true);
+        $math = self::altText(MathmlWriter::write($n->math(), true), $n->altText());
         if ($place !== null) {
             $math = '<math style="' . $place . '" ' . substr($math, strlen('<math '));
         }
@@ -718,7 +724,7 @@ final class HtmlWriter implements TreeVisitor
         }
         $decls['display'] = 'block';
         $decls['aspect-ratio'] = '1';
-        $label = $n->value() === null ? 'QR code' : 'QR code: ' . $n->value();
+        $label = $n->label();
         $design = $n->design();
         if ($design !== null) {
             // An image, like other SVG: its gradient ids cannot clash with another code's on the page.
