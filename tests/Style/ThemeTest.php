@@ -43,12 +43,48 @@ final class ThemeTest extends TestCase
         $t->named('pnael');
     }
 
+    public function test_font_size_is_a_length(): void
+    {
+        self::assertSame(10.0, Theme::default()->fontSize->points);
+        self::assertSame(12.0, Theme::default()->with(fontSize: pt(12))->fontSize->points);
+    }
+
+    public function test_font_size_must_be_absolute(): void
+    {
+        $this->expectException(\Quoin\Exception\InvalidValue::class);
+        Theme::default()->with(fontSize: \Quoin\Value\Length::em(2));
+    }
+
+    public function test_font_size_must_be_positive(): void
+    {
+        foreach ([0, -3] as $bad) {
+            try {
+                Theme::default()->with(fontSize: pt($bad));
+                self::fail('expected InvalidValue');
+            } catch (\Quoin\Exception\InvalidValue $e) {
+                self::assertStringContainsString('theme font size', $e->getMessage());
+            }
+        }
+    }
+
+    public function test_constructor_rejects_a_bad_font_size(): void
+    {
+        foreach ([\Quoin\Value\Length::em(2), pt(0), pt(-3)] as $bad) {
+            try {
+                new Theme('X', $bad, 400, Color::black(), 1.4, \Quoin\Value\Edges::zero(), 2);
+                self::fail('expected InvalidValue');
+            } catch (\Quoin\Exception\InvalidValue $e) {
+                self::assertStringContainsString('theme font size', $e->getMessage());
+            }
+        }
+    }
+
     public function test_with_overrides(): void
     {
-        $t = Theme::default()->with(fontSize: 11.0, fontFamily: 'Brand');
-        self::assertSame(11.0, $t->fontSize);
+        $t = Theme::default()->with(fontSize: pt(11), fontFamily: 'Brand');
+        self::assertSame(11.0, $t->fontSize->points);
         self::assertSame('Brand', $t->fontFamily);
-        self::assertSame(10.0, Theme::default()->fontSize);
+        self::assertSame(10.0, Theme::default()->fontSize->points);
     }
 
     public function test_bad_heading_level(): void
@@ -71,7 +107,7 @@ final class ThemeTest extends TestCase
     public function test_named_falls_back_to_decorator_defaults(): void
     {
         self::assertEquals(DefaultStyles::get('callout.warning'), Theme::default()->named('callout.warning'));
-        $custom = new Theme('X', 10.0, 400, Color::black(), 1.4, \Quoin\Value\Edges::zero(), 2);
+        $custom = new Theme('X', pt(10), 400, Color::black(), 1.4, \Quoin\Value\Edges::zero(), 2);
         self::assertEquals(DefaultStyles::get('callout.warning'), $custom->named('callout.warning'));
     }
 
@@ -128,5 +164,34 @@ final class ThemeTest extends TestCase
     {
         self::assertSame(Theme::DEFAULT_MONO_FAMILY, Theme::default()->monoFamily);
         self::assertSame(Theme::DEFAULT_MONO_FAMILY, ComputedStyle::root(Theme::default())->monoFamily);
+    }
+
+    public function test_rejects_font_weight_5000(): void
+    {
+        $this->expectException(\Quoin\Exception\InvalidValue::class);
+        Theme::default()->with(fontWeight: 5000);
+    }
+
+    public function test_rejects_bad_line_height_and_min_lines(): void
+    {
+        $bad = [
+            'lineHeight zero' => static fn () => Theme::default()->with(lineHeight: 0.0),
+            'lineHeight NAN' => static fn () => Theme::default()->with(lineHeight: NAN),
+            'minLines' => static fn () => Theme::default()->with(minLines: 0),
+        ];
+        foreach ($bad as $name => $build) {
+            try {
+                $build();
+                self::fail("Expected InvalidValue for $name");
+            } catch (\Quoin\Exception\InvalidValue) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_constructor_rejects_a_bad_style_name(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new Theme('X', pt(10), 400, Color::black(), 1.4, \Quoin\Value\Edges::zero(), 2, ['Bad Name' => Style::make()]);
     }
 }

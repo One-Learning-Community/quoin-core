@@ -10,9 +10,17 @@ use Phactorial\Math;
 /** Format-neutral font configuration: extra faces on top of the bundled Inter and Cousine, and glyph fallback families. */
 final readonly class FontSet
 {
-    /** The family the math face is registered under, for PDF text runs. */
+    /**
+     * The family the math face is registered under, for PDF text runs.
+     *
+     * @internal
+     */
     public const string MATH_FAMILY = 'Quoin Math';
-    /** The bundled STIX Two Math, kept to draw U+FFFD when no other font has it. */
+    /**
+     * The bundled STIX Two Math, kept to draw U+FFFD when no other font has it.
+     *
+     * @internal
+     */
     public const string REPLACEMENT_FAMILY = 'Quoin Replacement';
 
     /** @var array<string, string> the name Word should use for a family, by lowercased family */
@@ -66,7 +74,7 @@ final readonly class FontSet
         return array_values($byKey);
     }
 
-    public function with(FontFace ...$faces): self
+    public function withFaces(FontFace ...$faces): self
     {
         return new self([...$this->faces, ...array_values($faces)], $this->fallbacks, $this->wordNames, $this->mathFont);
     }
@@ -86,6 +94,7 @@ final readonly class FontSet
         return new self($this->faces, $this->fallbacks, $this->wordNames, $custom);
     }
 
+    /** @internal */
     public function mathFontPath(): string
     {
         return $this->mathFont ?? Math::stixTwoMathPath();

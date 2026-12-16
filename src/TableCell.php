@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quoin;
 
 use Quoin\Concerns\HasStyle;
-use Quoin\Support\EnumValue;
+use Quoin\Exception\InvalidArgument;
 use Quoin\Style\TextAlign;
 
 final class TableCell implements Styled
@@ -42,7 +42,7 @@ final class TableCell implements Styled
     public function colspan(int $n): self
     {
         if ($n < 1) {
-            throw new \InvalidArgumentException('colspan must be at least 1.');
+            throw new InvalidArgument('colspan must be at least 1.');
         }
         $clone = clone $this;
         $clone->span = $n;
@@ -50,12 +50,6 @@ final class TableCell implements Styled
     }
 
     /** How many columns the cell spans (set with colspan()). */
-    public function span(): int
-    {
-        return $this->span;
-    }
-
-    /** How many columns the cell spans: the same as span(), named to pair with rowsSpanned(). */
     public function colsSpanned(): int
     {
         return $this->span;
@@ -64,7 +58,7 @@ final class TableCell implements Styled
     public function rowspan(int $n): self
     {
         if ($n < 1) {
-            throw new \InvalidArgumentException('rowspan must be at least 1.');
+            throw new InvalidArgument('rowspan must be at least 1.');
         }
         $clone = clone $this;
         $clone->rowspan = $n;
@@ -79,23 +73,18 @@ final class TableCell implements Styled
 
     /**
      * @return list<Node|Component>
+     *
+     * @internal
      */
     public function children(): array
     {
         return $this->children;
     }
 
+    /** @internal */
     public function header(): bool
     {
         return $this->header;
-    }
-
-    /** @throws \Quoin\Exception\InvalidValue for a string that is not a text alignment */
-    public function align(TextAlign|string $a): self
-    {
-        $a = EnumValue::from(TextAlign::class, $a, 'TableCell::align()');
-
-        return $this->textAlign($a);
     }
 
     public function asHeader(): self

@@ -7,7 +7,7 @@ namespace Quoin;
 use Quoin\Concerns\{HasNotes, HasStyle};
 use Quoin\Exception\InvalidValue;
 use Quoin\Style\{Align, Direction, Justify, Style};
-use Quoin\Support\{Check, EnumValue, Suggest};
+use Quoin\Support\{Check, EnumValue, StyleArgs, Suggest};
 use Quoin\Value\{Color, ColumnRule, ColumnSpec, Length};
 
 final class View implements Styled, Annotated
@@ -37,7 +37,7 @@ final class View implements Styled, Annotated
     {
         $view = new self();
         static $column = null; // Style is immutable, so every view starts from one shared column style
-        $view->style = $column ??= new Style(direction: Direction::Column);
+        $view->quoinStyle = $column ??= new Style(direction: Direction::Column);
         $view->children = self::normalize($children);
         return $view;
     }
@@ -60,6 +60,8 @@ final class View implements Styled, Annotated
 
     /**
      * @return list<Node|Component>
+     *
+     * @internal
      */
     public function children(): array
     {
@@ -130,6 +132,7 @@ final class View implements Styled, Annotated
         return $this->structRole;
     }
 
+    /** @internal */
     public function htmlElement(): string
     {
         return $this->htmlTag;
@@ -146,7 +149,11 @@ final class View implements Styled, Annotated
         return $this->style()->direction === Direction::Row ? 'row' : 'column';
     }
 
-    /** @throws InvalidValue when gaps given before the column count don't fit it */
+    /**
+     * @throws InvalidValue when gaps given before the column count don't fit it
+     *
+     * @internal
+     */
     public function columnSpec(): ?ColumnSpec
     {
         if ($this->pendingGaps !== null && $this->columns !== null) {
@@ -243,10 +250,10 @@ final class View implements Styled, Annotated
     }
 
     /** A line between the columns; 0.5pt black unless given. */
-    public function columnRule(?Length $width = null, ?Color $color = null): self
+    public function columnRule(?Length $width = null, Color|string|null $color = null): self
     {
         $spec = $this->columns ?? ColumnSpec::equal(2);
-        $rule = new ColumnRule($width?->absolute('column rule width')->points ?? 0.5, $color ?? Color::black());
+        $rule = new ColumnRule($width?->absolute('column rule width')->points ?? 0.5, $color === null ? Color::black() : StyleArgs::color($color));
         return $this->withColumnSpec(new ColumnSpec($spec->count, $spec->shares, $spec->gaps, $rule, $spec->fromMarkup));
     }
 

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Quoin\Decorator;
 
-use InvalidArgumentException;
 use Quoin\{Component, Node, Text, View};
 use Quoin\Concerns\{HasStyle, HasVariants};
+use Quoin\Exception\InvalidArgument;
 use Quoin\Value\Length;
 
 
@@ -47,11 +47,11 @@ final class Field implements Decorator
         return $clone;
     }
 
-    /** Shown in the box, in place of the value, while the field is empty. */
+    /** Shown in the box, in place of the value, while the field is empty. A blank string clears it. */
     public function placeholder(string $text): self
     {
         $clone = clone $this;
-        $clone->placeholder = $text;
+        $clone->placeholder = trim($text) === '' ? null : $text;
         return $clone;
     }
 
@@ -59,14 +59,18 @@ final class Field implements Decorator
     public function lines(int $n): self
     {
         if ($n < 1) {
-            throw new InvalidArgumentException('Field lines must be at least 1.');
+            throw new InvalidArgument('Field lines must be at least 1.');
         }
         $clone = clone $this;
         $clone->lines = $n;
         return $clone;
     }
 
-    /** True when there is nothing to show: no children, or only whitespace-only text. */
+    /**
+     * True when there is nothing to show: no children, or only whitespace-only text.
+     *
+     * @internal
+     */
     public function isEmpty(): bool
     {
         return self::allEmpty($this->children);

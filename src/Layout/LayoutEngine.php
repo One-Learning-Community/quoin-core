@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Quoin\Layout;
 
-use Quoin\{ColumnBreak, Component, Equation, Image, Link, ListItem, ListNode, Node, OverflowMode, Page, PageBreak, PageNumber, PdfPage, Place, QrCode, Spacer, Svg, Table, TableCell, TableRow, Text, Toc, View};
+use Quoin\{ColumnBreak, Component, Equation, Image, Link, ListItem, ListNode, Node, OverflowMode, PageBreak, PageNumber, PdfPage, Place, QrCode, Spacer, Svg, Table, TableCell, TableRow, Text, Toc, View};
 use Quoin\Exception\{InvalidStructure, InvalidValue, UnknownAttribute};
 use Quoin\Paint\{Anchor, Bookmark, Tag};
 use Quoin\Style\{ComputedStyle, Direction, StyleName};
 use Quoin\Toc\{HeadingText, TocLine};
 use Quoin\Tree\{Expander, NodePath, Region};
-use Quoin\Text\FormulaAlt;
+use Quoin\Support\AltText;
 use Quoin\Value\Auto;
 
 /**
@@ -364,14 +364,16 @@ final class LayoutEngine
             $node instanceof MarkedItem => new Tag('LI', $key),
             $node instanceof Table => new Tag('Table', $key),
             $node instanceof TableCell => $this->cellTag($node, $key, $index),
-            $node instanceof Image => $node->altText() !== ''
-                ? new Tag('Figure', $key, alt: $node->altText())
+            $node instanceof Image => ($alt = AltText::spoken($node)) !== ''
+                ? new Tag('Figure', $key, alt: $alt)
                 : $this->undescribed($node->isDecorative(), 'An image'),
-            $node instanceof Svg => ($alt = $node->altText()) !== ''
+            $node instanceof Svg => ($alt = AltText::spoken($node)) !== ''
                 ? new Tag('Figure', $key, alt: $alt)
                 : $this->undescribed($node->isDecorative(), 'An SVG with no title'),
-            $node instanceof QrCode => new Tag('Figure', $key, alt: $node->label()),
-            $node instanceof Equation => new Tag('Formula', $key, alt: FormulaAlt::of($node->math(), $node->altText()), attributes: ['O' => 'Layout', 'Placement' => 'Block']),
+            $node instanceof QrCode => $node->isDecorative() ? Tag::artifact($key) : new Tag('Figure', $key, alt: AltText::spoken($node)),
+            $node instanceof Equation => $node->isDecorative()
+                ? Tag::artifact($key)
+                : new Tag('Formula', $key, alt: AltText::spoken($node), attributes: ['O' => 'Layout', 'Placement' => 'Block']),
             $node instanceof PdfPage, $node instanceof Spacer => Tag::artifact($key),
             default => null,
         };
@@ -437,7 +439,6 @@ final class LayoutEngine
             match (true) {
                 $node instanceof ListItem => 'a list item belongs inside ListNode::ordered() or ListNode::unordered()',
                 $node instanceof TableRow, $node instanceof TableCell => 'table rows and cells belong inside a Table',
-                $node instanceof Page => 'a page belongs directly inside Document::make()',
                 !$reflection->isAnonymous() && str_starts_with($node::class, 'Quoin\\') => 'it cannot be laid out inside other content',
                 default => 'no layouter is registered for ' . (strstr($node::class, "\0", true) ?: $node::class),
             },

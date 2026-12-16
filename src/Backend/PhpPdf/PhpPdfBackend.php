@@ -19,7 +19,7 @@ use Quoin\Backend\ImageHandle;
 use Quoin\Backend\ImageFormat;
 use Quoin\Backend\{PdfPageHandle, PdfPageLoader, TaggingCapability};
 use Quoin\Exception\FontNotFound;
-use Quoin\Exception\{ImageUnreadable, InvalidStructure};
+use Quoin\Exception\{ImageUnreadable, InvalidArgument, InvalidStructure};
 use Quoin\Exception\PdfUnreadable;
 use Quoin\Export\{Encryption, PdfA};
 use Quoin\Paint\{Anchor, Bookmark, Clip, DocumentMeta, DrawImage, DrawPdfPage, DrawSvg, Line, Link, Op, Opacity, PageDisplayList, Rect, Tag, Tagged, TextRun};
@@ -61,22 +61,38 @@ final class PhpPdfBackend implements Backend, PdfPageLoader, TaggingCapability
     private array $fonts = [];
     private readonly FontStateCache $fontCache;
     private readonly GdImageConverter $gd;
+    /** Handed to the next constructor call by withImageConverter(). */
+    private static ?GdImageConverter $injectedConverter = null;
 
     /**
      * $cacheDir: where parsed fonts are kept across processes
-     * (null = FontStateCache::defaultDir(), false = no disk cache).
-     * $gd: converts WebP, GIF, BMP and AVIF (null = use GD when it is loaded).
-     * $fontCacheFormat: FontStateCache::SERIALIZE, or FontStateCache::PHP to let opcache hold the fonts.
+     * (null = sys_get_temp_dir()/quoin-cache-<uid>, false = no disk cache).
+     * $fontCacheFormat: FontCacheFormat::Serialize, or FontCacheFormat::Php to let opcache hold the fonts.
      */
     public function __construct(
         string|false|null $cacheDir = null,
-        ?GdImageConverter $gd = null,
-        string $fontCacheFormat = FontStateCache::SERIALIZE,
+        FontCacheFormat $fontCacheFormat = FontCacheFormat::Serialize,
     ) {
         $this->fontCache = new FontStateCache($cacheDir === false ? null : ($cacheDir ?? FontStateCache::defaultDir()), $fontCacheFormat);
-        $this->gd = $gd ?? GdImageConverter::detect();
+        $this->gd = self::$injectedConverter ?? GdImageConverter::detect();
     }
 
+    /**
+     * A backend that converts images with the given GD converter, for tests.
+     *
+     * @internal
+     */
+    public static function withImageConverter(GdImageConverter $gd, string|false|null $cacheDir = null): self
+    {
+        self::$injectedConverter = $gd;
+        try {
+            return new self($cacheDir);
+        } finally {
+            self::$injectedConverter = null;
+        }
+    }
+
+    /** @internal The backend contract; the exporter calls it. */
     public function loadFont(string $path): FontHandle
     {
         $real = realpath($path);
@@ -95,6 +111,7 @@ final class PhpPdfBackend implements Backend, PdfPageLoader, TaggingCapability
         return $this->fonts[$real] = new PhpPdfFont($font, sha1($real));
     }
 
+    /** @internal The backend contract; the exporter calls it. */
     public function loadImageFile(string $path): ImageHandle
     {
         $bytes = is_file($path) && is_readable($path) ? file_get_contents($path) : false;
@@ -108,6 +125,7 @@ final class PhpPdfBackend implements Backend, PdfPageLoader, TaggingCapability
         }
     }
 
+    /** @internal The backend contract; the exporter calls it. */
     public function loadImageBytes(string $bytes): ImageHandle
     {
         try {
@@ -122,10 +140,10 @@ final class PhpPdfBackend implements Backend, PdfPageLoader, TaggingCapability
     {
         $mime = ImageFormat::sniff($bytes);
         if ($mime === null) {
-            throw new \RuntimeException(ImageFormat::unsupported());
+            throw new ImageUnreadable(ImageFormat::unsupported());
         }
         if (!ImageFormat::intact($bytes)) {
-            throw new \RuntimeException(sprintf('Invalid %s image data.', ImageFormat::NAMES[$mime] ?? $mime));
+            throw new ImageUnreadable(sprintf('Invalid %s image data.', ImageFormat::NAMES[$mime] ?? $mime));
         }
         return ImageFormat::quietly(function () use ($bytes, $mime): PhpPdfImage {
             $embed = $this->gd->handles($mime) ? $this->gd->toPng($bytes, $mime) : $bytes;
@@ -133,6 +151,7 @@ final class PhpPdfBackend implements Backend, PdfPageLoader, TaggingCapability
         });
     }
 
+    /** @internal The backend contract; the exporter calls it. */
     public function loadPdfPage(string $bytes, int $page, #[\SensitiveParameter] string $password = ''): PdfPageHandle
     {
         try {
@@ -149,10 +168,11 @@ final class PhpPdfBackend implements Backend, PdfPageLoader, TaggingCapability
         return new PhpPdfPage($document, $page - 1, $w, $h, sha1($bytes) . ':' . $page);
     }
 
+    /** @internal The backend contract; the exporter calls it. */
     public function render(DocumentMeta $meta, array $pages, bool $tagged = false, ?PdfA $pdfA = null): string
     {
         if ($pages === []) {
-            throw new \InvalidArgumentException('Cannot render a document with no pages.');
+            throw new InvalidArgument('Cannot render a document with no pages.');
         }
         foreach ($this->fonts as $font) {
             $font->pdfFont()->reset();
@@ -183,7 +203,7 @@ final class PhpPdfBackend implements Backend, PdfPageLoader, TaggingCapability
         $this->pageNumber = 0;
         if ($pdfA !== null) {
             if ($meta->encryption !== null) {
-                throw new \InvalidArgumentException('PDF/A cannot be combined with encryption.');
+                throw new InvalidArgument('PDF/A cannot be combined with encryption.');
             }
             $doc->enablePdfA(new PdfAConfig(
                 iccProfilePath: dirname(__DIR__, 3) . '/resources/icc/sRGB2014.icc',

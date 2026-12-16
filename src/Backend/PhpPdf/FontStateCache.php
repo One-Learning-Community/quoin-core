@@ -12,8 +12,8 @@ use Dskripchenko\PhpPdf\Font\Ttf\TtfFile;
  * In PHP-FPM, where every request is a new process, that is about 1-2 ms per
  * face (Inter: 1.7 ms parsed, 0.2 ms restored).
  *
- * Two file formats. SERIALIZE (the default) is unserialized into the request
- * that needs the font and costs nothing between requests. PHP is an array
+ * Two file formats. Serialize (the default) is unserialized into the request
+ * that needs the font and costs nothing between requests. Php is an array
  * file that opcache keeps in shared memory for every worker: the fastest
  * restore, for services that render PDFs all day, at the cost of opcache
  * memory for every font face ever cached.
@@ -24,14 +24,11 @@ use Dskripchenko\PhpPdf\Font\Ttf\TtfFile;
  * correct; entries unused for 30 days are pruned. Any problem (an unusable,
  * symlinked or foreign directory, a damaged or foreign entry, a state php-pdf
  * refuses) falls back to parsing: the font, and the output, are the same.
+ *
+ * @internal Engine detail, not public API. It may change in any release.
  */
 final class FontStateCache
 {
-    /** A serialize() file, read into the memory of each request that uses the font. */
-    public const string SERIALIZE = 'ser';
-    /** A PHP array file that opcache holds in shared memory; compiled on every read without opcache. */
-    public const string PHP = 'php';
-
     private const int FORMAT = 1;
     private const string MARKER = 'quoin-font';
     private const int MAX_AGE = 30 * 86400;
@@ -46,11 +43,8 @@ final class FontStateCache
     private static array $pruned = [];
 
     /** $dir null keeps fonts in this process only. */
-    public function __construct(private readonly ?string $dir, private readonly string $format = self::SERIALIZE)
+    public function __construct(private readonly ?string $dir, private readonly FontCacheFormat $format = FontCacheFormat::Serialize)
     {
-        if ($format !== self::SERIALIZE && $format !== self::PHP) {
-            throw new \InvalidArgumentException(sprintf('Unknown font cache format "%s"; expected FontStateCache::SERIALIZE or FontStateCache::PHP', $format));
-        }
     }
 
     public static function defaultDir(): string
@@ -98,7 +92,7 @@ final class FontStateCache
     private function file(string $key): string
     {
         $version = sha1(implode("\0", [self::FORMAT, TtfFile::STATE_FORMAT, self::libraryVersion(), $key]));
-        return $this->dir . DIRECTORY_SEPARATOR . 'font-' . $version . '.' . $this->format;
+        return $this->dir . DIRECTORY_SEPARATOR . 'font-' . $version . '.' . $this->format->value;
     }
 
     private function read(string $file, string $path): ?TtfFile
@@ -108,7 +102,7 @@ final class FontStateCache
             if (!is_file($file) || !$this->trustedDir() || !self::trustedFile($file)) {
                 return null;
             }
-            if ($this->format === self::PHP) {
+            if ($this->format === FontCacheFormat::Php) {
                 $payload = include $file;
             } else {
                 $bytes = @file_get_contents($file);
@@ -146,7 +140,7 @@ final class FontStateCache
                 return;
             }
             $payload = [self::MARKER => self::FORMAT, 'state' => $ttf->exportState()];
-            $code = $this->format === self::PHP ? '<?php return ' . var_export($payload, true) . ";\n" : serialize($payload);
+            $code = $this->format === FontCacheFormat::Php ? '<?php return ' . var_export($payload, true) . ";\n" : serialize($payload);
             $tmp = @tempnam($dir, 'tmp-');
             if ($tmp === false) {
                 return;
@@ -169,7 +163,7 @@ final class FontStateCache
         self::$pruned[$dir] = true;
         $cutoff = time() - self::MAX_AGE;
         foreach (glob($dir . DIRECTORY_SEPARATOR . 'font-*') ?: [] as $entry) {
-            if (!str_ends_with($entry, '.' . self::SERIALIZE) && !str_ends_with($entry, '.' . self::PHP)) {
+            if (!str_ends_with($entry, '.' . FontCacheFormat::Serialize->value) && !str_ends_with($entry, '.' . FontCacheFormat::Php->value)) {
                 continue;
             }
             $mtime = @filemtime($entry);

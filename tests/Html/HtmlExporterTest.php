@@ -113,7 +113,7 @@ final class HtmlExporterTest extends TestCase
             Span::text('plain '),
             Span::text('em', new Style(italic: true)),
             Span::break(),
-            new Span('go', new Style(), 'https://example.com/?a=1&b=2'),
+            Span::link('go', 'https://example.com/?a=1&b=2'),
         )));
         $html = $this->html($doc);
         $p = $this->one($html, '//div[@class="pc-body"]/p');
@@ -271,7 +271,7 @@ final class HtmlExporterTest extends TestCase
     {
         $this->expectException(InvalidValue::class);
         $this->expectExceptionMessage('for Span');
-        new Span('x', href: 'javascript:alert(1)');
+        Span::link('x', 'javascript:alert(1)');
     }
 
     public function test_disallowed_block_link_throws_at_construction(): void

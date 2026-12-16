@@ -179,7 +179,7 @@ final class CodeBlockTest extends TestCase
 
     private static function withoutHighlighter(): CodeBlock
     {
-        return CodeBlock::make('echo 1;')->language('php')->highlighting(new CodeHighlighting(false));
+        return CodeBlock::make('echo 1;')->language('php')->highlighting(CodeHighlighting::none());
     }
 
     public function test_without_a_highlighter_renders_plain_with_an_install_note(): void
@@ -235,6 +235,51 @@ final class CodeBlockTest extends TestCase
         self::assertSame(2.0, $lines[0]->width);
     }
 
+    public function test_caption_break_before_applies_to_the_whole_block(): void
+    {
+        $block = CodeBlock::make("a\nb")->language('php')->variant('caption')->breakBefore();
+        $outer = $block->render();
+        self::assertTrue($outer->style()->breakBefore, 'the outer column breaks, so label and box move together');
+        self::assertNull(self::boxAt($outer, 1)->style()->breakBefore);
+
+        $page = Page::size(pt(300), pt(220))->margin(pt(10))->headerGap(pt(0))->footerGap(pt(0));
+        $b = new \Quoin\Tests\Support\FakeBackend();
+        $ctx = new \Quoin\Layout\LayoutContext(\Quoin\Text\FontRegistry::withDefaults($b), \Quoin\Style\Theme::default(), $b, \Quoin\OverflowMode::Throw, static function (string $w): void {});
+        $pages = \Quoin\Paint\Painter::paint((new \Quoin\Layout\Paginator(new \Quoin\Layout\LayoutEngine($ctx), $ctx))->paginate(Document::make($page->body(Text::make('before'), $block))));
+
+        $pageOf = static function (string $text) use ($pages): ?int {
+            foreach ($pages as $i => $list) {
+                foreach ($list->ops as $op) {
+                    if ($op instanceof \Quoin\Paint\TextRun && $op->text === $text) {
+                        return $i;
+                    }
+                }
+            }
+            return null;
+        };
+        self::assertSame(0, $pageOf('before'));
+        self::assertSame(1, $pageOf('PHP'), 'the label starts the new page');
+        self::assertSame(1, $pageOf('a'), 'the code is on the label\'s page');
+    }
+
+    public function test_caption_paint_goes_to_the_box_and_geometry_to_the_outer_column(): void
+    {
+        $outer = CodeBlock::make('x')->language('php')->variant('caption')
+            ->border(pt(1), 'red-500')->radius(pt(4))->background('#ffeeee')->margin(pt(8))->render();
+        $box = self::boxAt($outer, 1)->style();
+        self::assertSame(1.0, $box->borderWidth?->top->points);
+        self::assertSame((string) Color::parse('red-500'), (string) $box->borderColor);
+        self::assertSame(4.0, $box->radius?->points);
+        self::assertSame('#ffeeee', (string) $box->background);
+
+        $style = $outer->style();
+        self::assertNull($style->borderWidth);
+        self::assertNull($style->borderColor);
+        self::assertNull($style->radius);
+        self::assertNull($style->background);
+        self::assertSame(8.0, $style->margin?->top->points);
+    }
+
     public function test_strip_and_caption_together_throw(): void
     {
         $this->expectException(InvalidVariant::class);
@@ -278,11 +323,16 @@ final class CodeBlockTest extends TestCase
         self::assertNotNull($result->fragment);
     }
 
+    public function test_none_turns_highlighting_off(): void
+    {
+        self::assertNull(CodeHighlighting::none()->highlighter());
+    }
+
     public function test_default_highlighter_is_one_shared_instance(): void
     {
         self::assertSame(CodeHighlighting::default(), CodeHighlighting::default());
         self::assertSame(CodeHighlighting::default()->highlighter(), (new CodeHighlighting())->highlighter());
-        self::assertNull((new CodeHighlighting(false))->highlighter());
+        self::assertNull((CodeHighlighting::none())->highlighter());
     }
 
     public function test_lays_out_inside_its_box_and_splits_between_lines(): void

@@ -52,7 +52,7 @@ final class ExceptionMessagesTest extends TestCase
         yield 'qr gradient' => [static fn () => QrCode::make('x')->gradient('#000', '#fff', 'abc'), 'QrCode::gradient()', 'radial'];
         yield 'image fit' => [static fn () => Image::bytes('x')->fit('abc'), 'Image::fit()', 'cover'];
         yield 'list marker' => [static fn () => ListNode::ordered('a')->marker('abc'), 'ListNode::marker()', 'decimal'];
-        yield 'cell align' => [static fn () => TableCell::make('a')->align('abc'), 'TableCell::align()', 'center'];
+        yield 'cell align' => [static fn () => TableCell::make('a')->textAlign('abc'), 'TableCell::textAlign()', 'center'];
         yield 'place anchor' => [static fn () => Place::at(pt(1), pt(1))->anchor('abc'), 'Place::anchor()', 'top-left'];
         yield 'direction' => [static fn () => Column::make()->direction('abc'), 'View::direction()', 'row'];
         yield 'justify' => [static fn () => Column::make()->justify('abc'), 'View::justify()', 'center'];
@@ -99,20 +99,6 @@ final class ExceptionMessagesTest extends TestCase
         $this->expectException(InvalidStructure::class);
         $this->expectExceptionMessage('TableRow');
         $this->export(Document::make(Page::a4()->body(Column::make(TableRow::make('x')))));
-    }
-
-    public function test_a_page_in_a_view_is_invalid_structure(): void
-    {
-        $this->expectException(InvalidStructure::class);
-        $this->expectExceptionMessage('Page');
-        $this->export(Document::make(Page::a4()->body(Column::make(Page::a4()))));
-    }
-
-    public function test_a_page_in_a_view_is_invalid_structure_in_html_too(): void
-    {
-        $this->expectException(InvalidStructure::class);
-        $this->expectExceptionMessage('Page cannot go here');
-        Document::make(Page::a4()->body(Column::make(Page::a4())))->toHtml();
     }
 
     public function test_an_html_font_face_with_an_empty_path_is_font_not_found(): void

@@ -8,7 +8,7 @@ use Quoin\{Component, Node, Span, Text, View};
 use Quoin\Exception\LayoutOverflow;
 use Quoin\Layout\{BreakToken, Constraints, Fragment, LayoutResult, Status};
 use Quoin\Paint\{Line as LineOp, Link as LinkOp, Rect, TextRun};
-use Quoin\QuoinException;
+use Quoin\Exception\QuoinException;
 use Quoin\Style\{ComputedStyle, Style, Theme, WhiteSpace};
 use Quoin\Tests\Support\LayoutHarness;
 use Quoin\Value\Color;
@@ -67,7 +67,7 @@ final class TextLayouterTest extends TestCase
 
     public function test_pre_wrap_lines_are_not_justified(): void
     {
-        $runs = LayoutHarness::runs((new LayoutHarness())->layout(self::preWrap('aa  bb ccc dd')->justify(), 40)->fragment);
+        $runs = LayoutHarness::runs((new LayoutHarness())->layout(self::preWrap('aa  bb ccc dd')->justifyText(), 40)->fragment);
         self::assertSame(0.0, $runs[0]['x']);
         foreach ($runs as $run) {
             self::assertStringNotContainsString("\t", $run['text']);
@@ -99,7 +99,7 @@ final class TextLayouterTest extends TestCase
             Span::text('aa '),
             Span::text('b c', Style::make(whiteSpace: WhiteSpace::PreWrap)),
             Span::text(' dd ee f ggg'),
-        )->justify();
+        )->justifyText();
         $runs = LayoutHarness::runs((new LayoutHarness())->layout($t, 40)->fragment);
 
         // line 1 "aa b c" (30pt) holds the pre-wrap span: drawn as one run, spaces unstretched
@@ -111,7 +111,7 @@ final class TextLayouterTest extends TestCase
 
     public function test_justify_spreads_words_except_last_line(): void
     {
-        $runs = LayoutHarness::runs((new LayoutHarness())->layout(Text::make('aa bb ccc dd')->justify(), 40)->fragment);
+        $runs = LayoutHarness::runs((new LayoutHarness())->layout(Text::make('aa bb ccc dd')->justifyText(), 40)->fragment);
         // line 1 "aa bb" (25pt) justified to 40 -> "bb" ends at 40; line 2 "ccc dd" left-aligned merged
         self::assertSame('aa', $runs[0]['text']);
         self::assertSame(30.0, $runs[1]['x']);
@@ -120,7 +120,7 @@ final class TextLayouterTest extends TestCase
 
     public function test_justify_skips_lines_ending_in_a_break(): void
     {
-        $t = Text::spans(Span::text('aa bb'), Span::break(), Span::text('cc dd ee ff'))->justify();
+        $t = Text::spans(Span::text('aa bb'), Span::break(), Span::text('cc dd ee ff'))->justifyText();
         $runs = LayoutHarness::runs((new LayoutHarness())->layout($t, 40)->fragment);
         self::assertSame(['aa bb', 'cc', 'dd', 'ee', 'ff'], array_column($runs, 'text'));
         // "cc dd ee" = 40 exactly, so no extra space is distributed
@@ -229,7 +229,7 @@ final class TextLayouterTest extends TestCase
 
     public function test_decorations_and_links(): void
     {
-        $t = Text::spans(new Span('go', Style::make(underline: true), href: 'https://x.test'));
+        $t = Text::spans(Span::link('go', 'https://x.test', Style::make(underline: true)));
         $f = (new LayoutHarness())->layout($t, 100)->fragment;
         $ops = $f?->ops() ?? [];
         $lines = array_values(array_filter($ops, fn ($o) => $o instanceof LineOp));
@@ -273,9 +273,9 @@ final class TextLayouterTest extends TestCase
     public function test_links_split_per_line_and_per_href(): void
     {
         $t = Text::spans(
-            new Span('aa bb', href: 'https://a.test'),
+            Span::link('aa bb', 'https://a.test'),
             Span::text(' cc'),
-            new Span(' dd', href: 'https://d.test'),
+            Span::link(' dd', 'https://d.test'),
         );
         $ops = (new LayoutHarness())->layout($t, 25)->fragment?->ops() ?? [];
         $links = array_values(array_filter($ops, fn ($o) => $o instanceof LinkOp));
@@ -557,7 +557,7 @@ final class TextLayouterTest extends TestCase
         self::assertSame(['To Avoid', 'x'], array_column($runs, 'text'));
         self::assertSame([0.0, 39.0], array_column($runs, 'x'));
 
-        $ops = $h->layout(Text::spans(new Span('To Avoid', Style::make(underline: true), href: 'https://x.test')), 200)->fragment?->ops() ?? [];
+        $ops = $h->layout(Text::spans(Span::link('To Avoid', 'https://x.test', Style::make(underline: true))), 200)->fragment?->ops() ?? [];
         $lines = array_values(array_filter($ops, fn ($o) => $o instanceof LineOp));
         self::assertSame(39.0, $lines[0]->x2);
         $links = array_values(array_filter($ops, fn ($o) => $o instanceof LinkOp));

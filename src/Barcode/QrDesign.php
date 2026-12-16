@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Quoin\Barcode;
 
+use Quoin\Exception\InvalidArgument;
 use Quoin\Value\Color;
 
 /**
@@ -18,10 +19,10 @@ final readonly class QrDesign
         public ?Color $eyeColor = null,
         public ?Color $gradientFrom = null,
         public ?Color $gradientTo = null,
-        public QrGradient $gradientType = QrGradient::Diagonal,
+        public QrGradientType $gradientType = QrGradientType::Diagonal,
     ) {
         if (($gradientFrom === null) !== ($gradientTo === null)) {
-            throw new \InvalidArgumentException('A QR gradient needs both of its colors.');
+            throw new InvalidArgument('A QR gradient needs both of its colors.');
         }
     }
 
@@ -31,7 +32,7 @@ final readonly class QrDesign
         ?Color $eyeColor = null,
         ?Color $gradientFrom = null,
         ?Color $gradientTo = null,
-        ?QrGradient $gradientType = null,
+        ?QrGradientType $gradientType = null,
     ): self {
         return new self(
             $shape ?? $this->shape,
@@ -41,5 +42,17 @@ final readonly class QrDesign
             $gradientTo ?? $this->gradientTo,
             $gradientType ?? $this->gradientType,
         );
+    }
+
+    /** Eyes back to the modules' fill. */
+    public function withoutEyeColor(): self
+    {
+        return new self($this->shape, $this->eyes, null, $this->gradientFrom, $this->gradientTo, $this->gradientType);
+    }
+
+    /** Back to the text color for the modules. The gradient's type is kept for a later gradient. */
+    public function withoutGradient(): self
+    {
+        return new self($this->shape, $this->eyes, $this->eyeColor, null, null, $this->gradientType);
     }
 }

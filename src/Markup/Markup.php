@@ -19,16 +19,17 @@ use Quoin\View;
 /** Converts plain text and markup into nodes. */
 final class Markup
 {
-    /**
-     * Nothing becomes an empty View, one paragraph a preset-less Text, several a View of `p` Texts.
-     * $options is accepted for symmetry with html() and ignored: plain text has no styles, images or blank-paragraph markup.
-     */
-    public static function text(?string $text, MarkupOptions $options = new MarkupOptions()): View|Text
+    private function __construct()
+    {
+    }
+
+    /** Nothing becomes an empty View, one paragraph a preset-less Text, several a View of `p` Texts. */
+    public static function text(?string $text): View|Text
     {
         return PlainText::convert($text);
     }
 
-    /** Converts an HTML fragment; the result has the same shape as text(), with conversion notes on the returned node. */
+    /** Converts an HTML fragment; the result has the same shape as text(), with conversion notes reported through onWarning and the fidelity report. */
     public static function html(?string $html, MarkupOptions $options = new MarkupOptions()): View|Text
     {
         return HtmlConverter::convert($html, $options);

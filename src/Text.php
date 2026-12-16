@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Quoin;
 
 use Quoin\Concerns\{HasNotes, HasStyle};
+use Quoin\Exception\InvalidArgument;
 use Quoin\Style\Style;
 use Quoin\Support\Utf8;
 
@@ -99,6 +100,7 @@ final class Text implements Styled, Annotated
         return self::make($text)->withPreset('p');
     }
 
+    /** @internal */
     public function preset(): ?string
     {
         return $this->preset;
@@ -118,7 +120,11 @@ final class Text implements Styled, Annotated
         return $clone;
     }
 
-    /** 1 to 4 for a heading, from asHeading() or an h1-h4 preset (asHeading() wins); null otherwise. */
+    /**
+     * 1 to 4 for a heading, from asHeading() or an h1-h4 preset (asHeading() wins); null otherwise.
+     *
+     * @internal
+     */
     public function headingLevel(): ?int
     {
         if ($this->headingLevel !== null) {
@@ -141,20 +147,23 @@ final class Text implements Styled, Annotated
         return $clone;
     }
 
+    /** @internal */
     public function isHtmlCode(): bool
     {
         return $this->htmlCode;
     }
 
+    /** @internal */
     public function htmlCodeLanguage(): ?string
     {
         return $this->htmlCodeLanguage;
     }
 
+    /** @internal */
     public function withPreset(string $name): self
     {
         if (!in_array($name, self::PRESETS, true)) {
-            throw new \InvalidArgumentException(sprintf(
+            throw new InvalidArgument(sprintf(
                 'Unknown text preset "%s"; expected one of: %s.',
                 $name,
                 implode(', ', self::PRESETS),
@@ -167,6 +176,8 @@ final class Text implements Styled, Annotated
 
     /**
      * @return list<Span>
+     *
+     * @internal
      */
     public function spanList(): array
     {

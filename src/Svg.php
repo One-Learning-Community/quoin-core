@@ -43,15 +43,21 @@ final class Svg implements Styled
 
     /**
      * Describes the drawing for people who cannot see it: the alt text in HTML, the description in Word and
-     * in a tagged PDF. Runs of whitespace are collapsed to one space. An empty string marks the drawing as
-     * decorative, even when it has a title, which keeps it out of a tagged PDF's structure. Without a call
-     * to this, the SVG's own title is used.
+     * in a tagged PDF. Runs of whitespace are collapsed to one space. Without alt text the SVG's own title
+     * is used. An empty string marks the drawing decorative, even when it has a title, which keeps it out of
+     * a tagged PDF's structure. null goes back to never having been set.
      */
-    public function alt(string $text): self
+    public function alt(?string $text): self
     {
         $clone = clone $this;
-        $clone->alt = AltText::normalize($text);
+        $clone->alt = $text === null ? null : AltText::normalize($text);
         return $clone;
+    }
+
+    /** The alt text set with alt(): null when never set (the SVG's title is not read), an empty string when decorative. */
+    public function altText(): ?string
+    {
+        return $this->alt;
     }
 
     /** True after a blank alt(): the drawing is deliberately decorative, even if it has a title. */
@@ -61,17 +67,10 @@ final class Svg implements Styled
     }
 
     /**
-     * The alt text: the one set with alt(), else the SVG's title. An empty string means decorative,
-     * or, when isDecorative() is false, that the drawing has no description at all.
+     * @return array{kind: 'file'|'string', value: string}
      *
-     * @throws ImageUnreadable when the SVG has no alt() and its markup cannot be read for a title
+     * @internal
      */
-    public function altText(): string
-    {
-        return $this->alt ?? $this->document()->title;
-    }
-
-    /** @return array{kind: 'file'|'string', value: string} */
     public function source(): array
     {
         /** @var 'file'|'string' $kind */
@@ -80,7 +79,11 @@ final class Svg implements Styled
         return ['kind' => $kind, 'value' => $this->value];
     }
 
-    /** @throws ImageUnreadable */
+    /**
+     * @throws ImageUnreadable
+     *
+     * @internal
+     */
     public function document(): SvgDocument
     {
         if ($this->document !== null) {

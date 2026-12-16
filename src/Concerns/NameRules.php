@@ -4,28 +4,28 @@ declare(strict_types=1);
 
 namespace Quoin\Concerns;
 
-use InvalidArgumentException;
+use Quoin\Exception\InvalidArgument;
 use Quoin\Exception\InvalidVariant;
 
 /**
- * The rules for tone and variant names, shared by the block Badge and the inline Span::badge().
+ * The rules for tone and variant names, shared by the block Badge, the inline Span::badge() and Callout.
  *
  * @internal Engine detail, not public API. It may change in any release.
  */
 final class NameRules
 {
-    /** A tone is one word without `?`; returns it trimmed. */
-    public static function tone(string $tone): string
+    /** A tone is one word without `?`; returns it trimmed. $what names the decorator in the error. */
+    public static function tone(string $tone, string $what = 'Badge'): string
     {
         $tone = trim($tone);
         if ($tone === '') {
-            throw new InvalidArgumentException('Badge tone must not be empty.');
+            throw new InvalidArgument("$what tone must not be empty.");
         }
         if (preg_match('/\s/', $tone) === 1) {
-            throw new InvalidArgumentException("Badge tone must be a single word, got '$tone'.");
+            throw new InvalidArgument("$what tone must be a single word, got '$tone'.");
         }
         if (str_contains($tone, '?')) {
-            throw new InvalidArgumentException("Badge tone must not contain '?', got '$tone'.");
+            throw new InvalidArgument("$what tone must not contain '?', got '$tone'.");
         }
         return $tone;
     }
@@ -42,11 +42,11 @@ final class NameRules
     {
         $words = preg_split('/\s+/', trim($names), -1, PREG_SPLIT_NO_EMPTY);
         if ($words === false || $words === []) {
-            throw new InvalidArgumentException('A variant must not be empty.');
+            throw new InvalidArgument('A variant must not be empty.');
         }
         foreach ($words as $word) {
             if (preg_match('/^[a-z0-9-]+$/', $word) !== 1) {
-                throw new InvalidArgumentException("A variant is a lowercase word of a-z, 0-9 and hyphens, got '$word'.");
+                throw new InvalidArgument("A variant is a lowercase word of a-z, 0-9 and hyphens, got '$word'.");
             }
         }
         $segments = [];

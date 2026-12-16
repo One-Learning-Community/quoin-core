@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Quoin;
 
 use Quoin\Concerns\HasStyle;
+use Quoin\Exception\InvalidArgument;
 use Quoin\Exception\InvalidValue;
 use Quoin\Value\{Auto, Fr, Length, Percent, TrackList};
 
@@ -54,6 +55,7 @@ final class Table implements Styled
         return $clone;
     }
 
+    /** @internal */
     public function trackList(): ?TrackList
     {
         return $this->trackList;
@@ -62,7 +64,7 @@ final class Table implements Styled
     public function head(TableCell|Node|Component|string ...$cells): self
     {
         if ($cells === []) {
-            throw new \InvalidArgumentException('Table::head() needs at least one cell.');
+            throw new InvalidArgument('Table::head() needs at least one cell.');
         }
         $header = [];
         foreach ($cells as $cell) {
@@ -85,7 +87,7 @@ final class Table implements Styled
     {
         foreach ($cells as $cell) {
             if ($cell instanceof TableRow) {
-                throw new \InvalidArgumentException('Use Table::bodyRow() to add a TableRow.');
+                throw new InvalidArgument('Use Table::bodyRow() to add a TableRow.');
             }
         }
         return $this->bodyRow(TableRow::make(...$cells));
@@ -138,6 +140,7 @@ final class Table implements Styled
         return $clone;
     }
 
+    /** @internal */
     public function repeatsHeader(): bool
     {
         return $this->repeatHeader;
@@ -151,6 +154,7 @@ final class Table implements Styled
         return $clone;
     }
 
+    /** @internal */
     public function fillsWidth(): bool
     {
         return $this->fillWidth;
@@ -177,6 +181,8 @@ final class Table implements Styled
 
     /**
      * @return list<TableRow>
+     *
+     * @internal
      */
     public function headerRows(): array
     {
@@ -185,6 +191,8 @@ final class Table implements Styled
 
     /**
      * @return list<TableRow>
+     *
+     * @internal
      */
     public function bodyRows(): array
     {

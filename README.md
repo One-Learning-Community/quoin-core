@@ -11,7 +11,7 @@ There is no browser and no CSS cascade.
 
 **Documentation:** [one-learning-community.github.io/quoin](https://one-learning-community.github.io/quoin/guide/)
 
-> **Status: 0.22, before 1.0.** Until 1.0 a minor version may change the API; patch versions won't. Using Laravel? See
+> **Status: 0.23, before 1.0.** Until 1.0 a minor version may change the API; patch versions won't. Using Laravel? See
 > [`quoin/laravel`](../laravel) for the Blade front end of this same engine.
 
 ## Requirements
@@ -211,7 +211,7 @@ $document = Document::make(
 ```
 
 - `Markup::html(?string, MarkupOptions)` converts an HTML fragment (parsed with `ext-dom`; no network, no external entities).
-- `Markup::text(?string, MarkupOptions)` decodes entities, turns newlines into line breaks and a blank line into a paragraph break. `<` is an ordinary character. It ignores its `MarkupOptions` (plain text has no styles, images or blank-paragraph markup); the parameter is there for symmetry with `html()`.
+- `Markup::text(?string)` decodes entities, turns newlines into line breaks and a blank line into a paragraph break. `<` is an ordinary character.
 - `Markup::flatten($converted)` joins the result into one `Text` so it can sit inside a line. Block content is flattened with a report; images and other non-text nodes are removed with a `dropped` report. Like `Text::append(Text)`, it keeps each part's spans (with their styles) and notes, but not a part's own Text-level style, such as a paragraph's `style="…"` in `Original` mode.
 - Both entry points return a `Text` (a single paragraph of inline content) or a `View`, and accept `null` and `''`, which produce nothing.
 
@@ -409,7 +409,7 @@ use function Quoin\mm;
 $document = Document::make(Page::a4()->body(QrCode::make('https://acme.test/pay/INV-142')->width(mm(30))));
 ```
 
-With the optional `bacon/bacon-qr-code` package installed, you can style a code: `shape(QrShape::Rounded|Dots)`, `eyes(QrEyes::Dot|Pointy)`, `eyeColor($color)` and `gradient($from, $to, QrGradient $type = Diagonal)`. Encoding stays built in; Bacon only draws the modules as an SVG. Without the package, styling throws `MissingPackage` with the `composer require` command. Dots and rounded modules are harder to scan, so they raise the error correction to `Quartile` (up to 151 bytes), re-encoding the text, unless it is already `High`; `errorCorrection()` won't take such a code lower. `new BaconQrEncoder()` (in `Quoin\Barcode\Bacon`) encodes up to 2,953 bytes when passed as the third argument to `make()`. HTML exports show a styled code as an SVG image.
+With the optional `bacon/bacon-qr-code` package installed, you can style a code: `shape(QrShape::Rounded|Dots)`, `eyes(QrEyes::Dot|Pointy)`, `eyeColor($color)` and `gradient($from, $to, QrGradientType $type = Diagonal)`. Encoding stays built in; Bacon only draws the modules as an SVG. Without the package, styling throws `MissingPackage` with the `composer require` command. Dots and rounded modules are harder to scan, so they raise the error correction to `Quartile` (up to 151 bytes), re-encoding the text, unless it is already `High`; `errorCorrection()` won't take such a code lower. `new BaconQrEncoder()` (in `Quoin\Barcode\Bacon`) encodes up to 2,953 bytes when passed as the third argument to `make()`. HTML exports show a styled code as an SVG image.
 
 ```php
 use Quoin\{Document, Page, QrCode};
@@ -448,7 +448,7 @@ $document = Document::make(Page::a4()->body(Svg::fromString($ring)->width(mm(30)
 
 `Page::template(PdfPage::file($path))` makes a page the size of a page of an existing PDF and draws that page behind everything else on it, so you can fill in a certificate or a letterhead. `PdfPage::file()` and `PdfPage::bytes()` take a `page` number, from 1, and a `password` for a protected PDF. The PDF is read when you call `Page::template()`, and a missing file, a file that isn't a PDF, a wrong password or a missing page throws `PdfUnreadable`. The template is drawn as it is, with its text and vector artwork kept sharp, and it's stored once however many pages use it. An encrypted document encrypts the template too.
 
-`Page::overlay(Place ...)` puts content at points on the page, over everything else. `Place::at($x, $y, ...$nodes)` takes lengths from the page's top-left corner or percentages of its width and height, and `anchor()` picks which point of the content sits there, from `Anchor::TopLeft` (the default) to `Anchor::BottomRight`. Without `width()`, a place is as wide as its content, up to the page width; with one, a length or a percentage of the page width, percentages inside the place are of its width. The overlay repeats on every page the page template makes. A `Place` anywhere else throws a `LogicException`.
+`Page::overlay(Place ...)` puts content at points on the page, over everything else. `Place::at($x, $y, ...$nodes)` takes lengths from the page's top-left corner or percentages of its width and height, and `anchor()` picks which point of the content sits there, from `Anchor::TopLeft` (the default) to `Anchor::BottomRight`. Without `width()`, a place is as wide as its content, up to the page width; with one, a length or a percentage of the page width, percentages inside the place are of its width. The overlay repeats on every page the page template makes. A `Place` anywhere else throws `InvalidStructure`.
 
 `PdfPage` also works anywhere in your content, like an image. HTML exports leave PDF pages and templates out and report them as dropped, and position places with CSS.
 
@@ -504,10 +504,13 @@ use Quoin\Export\PdfOptions;
 use Quoin\Text\{FontFace, FontSet};
 use function Quoin\{mm, pt};
 
-// Add your own family (paths to TTFs), here reusing the bundled files under another name:
-$inter = dirname((new ReflectionClass(FontSet::class))->getFileName(), 3) . '/resources/fonts/Inter';
+// Add your own family (paths to TTFs), here reusing the bundled Inter files under another name:
+$brand = array_map(
+    static fn (FontFace $face) => new FontFace('Brand', $face->path, $face->weight, $face->style),
+    array_filter(FontSet::bundled(), static fn (FontFace $face) => $face->family === 'Inter'),
+);
 $fonts = (new FontSet())
-    ->with(new FontFace('Brand', $inter . '/Inter-Regular.ttf', 400), new FontFace('Brand', $inter . '/Inter-Bold.ttf', 700))
+    ->withFaces(...$brand)
     ->withFallbacks('Inter');
 
 $document = Document::make(
@@ -600,16 +603,16 @@ memory for every face ever cached:
 
 ```php
 use Quoin\{Document, Page, Text};
-use Quoin\Backend\PhpPdf\{FontStateCache, PhpPdfBackend};
+use Quoin\Backend\PhpPdf\{FontCacheFormat, PhpPdfBackend};
 use Quoin\Export\PdfOptions;
 
 $document = Document::make(Page::a4()->body(Text::make('Hello')));
-$options = new PdfOptions(backend: new PhpPdfBackend(fontCacheFormat: FontStateCache::PHP));
+$options = new PdfOptions(backend: new PhpPdfBackend(fontCacheFormat: FontCacheFormat::Php));
 ```
 
 ## Errors
 
-Every error extends `Quoin\QuoinException` and says what is wrong and where.
+Every error implements `Quoin\Exception\QuoinException` and says what is wrong and where.
 
 | Exception | Cause |
 |---|---|
@@ -623,7 +626,8 @@ By default overflow throws. `new PdfOptions(overflow: OverflowMode::Clip)` clips
 `onWarning`.
 
 ```php
-use Quoin\{Column, Document, Page, QuoinException, Text};
+use Quoin\Exception\QuoinException;
+use Quoin\{Column, Document, Page, Text};
 use function Quoin\{mm, pt};
 
 try {

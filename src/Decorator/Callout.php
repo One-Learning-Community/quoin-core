@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Quoin\Decorator;
 
-use InvalidArgumentException;
 use Quoin\{Component, Node, Text, View};
-use Quoin\Concerns\{HasStyle, HasVariants};
+use Quoin\Concerns\{HasStyle, HasVariants, NameRules};
 
 /**
  * A toned aside box (note, tip, warning, danger or a theme-defined tone) with an optional title.
@@ -35,21 +34,13 @@ final class Callout implements Decorator
     /** Tones are free strings; `callout.<tone>` and `callout.title.<tone>` must exist in the theme. */
     public function tone(string $tone): self
     {
-        $tone = trim($tone);
-        if ($tone === '') {
-            throw new InvalidArgumentException('Callout tone must not be empty.');
-        }
-        if (preg_match('/\s/', $tone) === 1) {
-            throw new InvalidArgumentException("Callout tone must be a single word, got '$tone'.");
-        }
-        if (str_contains($tone, '?')) {
-            throw new InvalidArgumentException("Callout tone must not contain '?', got '$tone'.");
-        }
+        $tone = NameRules::tone($tone, 'Callout');
         $clone = clone $this;
         $clone->tone = $tone;
         return $clone;
     }
 
+    /** @internal */
     public function toneName(): string
     {
         return $this->tone;

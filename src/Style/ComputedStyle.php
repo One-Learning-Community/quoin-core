@@ -95,7 +95,7 @@ final readonly class ComputedStyle
             basis: Auto::instance(),
             wrap: false,
             fontFamily: self::family($theme->fontFamily, $theme->monoFamily),
-            fontSize: $theme->fontSize,
+            fontSize: $theme->fontSize->points,
             fontWeight: $theme->fontWeight,
             italic: false,
             color: $theme->color,
@@ -130,9 +130,6 @@ final readonly class ComputedStyle
         $fontSize = $style->fontSize?->resolve($this->fontSize, $this->lineHeightPoints());
         if ($fontSize !== null && !($fontSize->points > 0.0)) {
             throw InvalidValue::for('font size', (string) $style->fontSize);
-        }
-        if ($style->lineHeight !== null && $style->lineHeight <= 0.0) {
-            throw InvalidValue::for('line height', InvalidValue::number($style->lineHeight));
         }
         $em = $fontSize->points ?? $this->fontSize;
         $lh = ($style->lineHeight ?? $this->lineHeight) * $em;

@@ -6,10 +6,10 @@ namespace Quoin;
 
 use Quoin\Backend\PhpPdf\PhpPdfQrEncoder;
 use Quoin\Barcode\Bacon\BaconQrSvg;
-use Quoin\Barcode\{ErrorCorrection, QrDesign, QrEncoder, QrEyes, QrGradient, QrShape};
+use Quoin\Barcode\{ErrorCorrection, QrDesign, QrEncoder, QrEyes, QrGradientType, QrShape};
 use Quoin\Concerns\HasStyle;
 use Quoin\Exception\{InvalidStructure, InvalidValue, MissingPackage};
-use Quoin\Support\{AltText, Check, EnumValue};
+use Quoin\Support\{AltText, Check, EnumValue, StyleArgs};
 use Quoin\Value\Color;
 
 /**
@@ -31,7 +31,7 @@ final class QrCode implements Styled
     public const int MAX_QUIET_ZONE = 100;
 
     private ?QrDesign $design = null;
-    private string $alt = '';
+    private ?string $alt = null;
 
     /**
      * @param non-empty-list<non-empty-list<bool>> $modules
@@ -103,8 +103,8 @@ final class QrCode implements Styled
             $level = ErrorCorrection::Quartile;
         }
         $clone = new self($this->encoder->encode($this->value, $level), $this->value, $level, $this->encoder, $this->quietZone);
-        $clone->style = $this->style;
-        $clone->styleName = $this->styleName;
+        $clone->quoinStyle = $this->quoinStyle;
+        $clone->quoinStyleName = $this->quoinStyleName;
         $clone->design = $this->design;
         $clone->alt = $this->alt;
 
@@ -179,7 +179,7 @@ final class QrCode implements Styled
      */
     public function eyeColor(Color|string $color): self
     {
-        $color = self::toColor($color);
+        $color = StyleArgs::color($color);
 
         return $this->designed(static fn (QrDesign $d): QrDesign => $d->with(eyeColor: $color));
     }
@@ -191,40 +191,45 @@ final class QrCode implements Styled
      * @throws MissingPackage when bacon/bacon-qr-code is not installed
      * @throws InvalidValue when the grid is not a standard QR size, or for a string that is not a gradient type
      */
-    public function gradient(Color|string $from, Color|string $to, QrGradient|string $type = QrGradient::Diagonal): self
+    public function gradient(Color|string $from, Color|string $to, QrGradientType|string $type = QrGradientType::Diagonal): self
     {
-        $type = EnumValue::from(QrGradient::class, $type, 'QrCode::gradient()');
-        $from = self::toColor($from);
-        $to = self::toColor($to);
+        $type = EnumValue::from(QrGradientType::class, $type, 'QrCode::gradient()');
+        $from = StyleArgs::color($from);
+        $to = StyleArgs::color($to);
 
         return $this->designed(static fn (QrDesign $d): QrDesign => $d->with(gradientFrom: $from, gradientTo: $to, gradientType: $type));
     }
 
     /**
      * Describes the code for people who cannot see it: the alt text in HTML, the description in Word and
-     * in a tagged PDF. Runs of whitespace are collapsed to one space. A blank string goes back to the
-     * default, "QR code: <value>".
+     * in a tagged PDF. Runs of whitespace are collapsed to one space. Without alt text the description is
+     * "QR code: <value>". An empty string marks the code decorative, which keeps it out of a tagged PDF's
+     * structure. null goes back to never having been set.
      */
-    public function alt(string $text): self
+    public function alt(?string $text): self
     {
         $clone = clone $this;
-        $clone->alt = AltText::normalize($text);
+        $clone->alt = $text === null ? null : AltText::normalize($text);
         return $clone;
     }
 
-    /** The alt text set with alt(), or an empty string for the default. */
-    public function altText(): string
+    /** The alt text set with alt(): null when never set, an empty string when decorative. */
+    public function altText(): ?string
     {
         return $this->alt;
     }
 
-    /** What a screen reader says for the code: its alternative text, else "QR code: <value>" ("QR code" for a code made from modules). */
-    public function label(): string
+    /** True after a blank alt(): the code is deliberately decorative. */
+    public function isDecorative(): bool
     {
-        return $this->alt !== '' ? $this->alt : ($this->value === null ? 'QR code' : 'QR code: ' . $this->value);
+        return $this->alt === '';
     }
 
-    /** The code's styling, or null for a plain code drawn as squares. */
+    /**
+     * The code's styling, or null for a plain code drawn as squares.
+     *
+     * @internal
+     */
     public function design(): ?QrDesign
     {
         return $this->design;
@@ -241,28 +246,39 @@ final class QrCode implements Styled
         return $clone;
     }
 
-    /** @return non-empty-list<non-empty-list<bool>> */
+    /**
+     * @return non-empty-list<non-empty-list<bool>>
+     *
+     * @internal
+     */
     public function modules(): array
     {
         return $this->modules;
     }
 
+    /** @internal */
     public function value(): ?string
     {
         return $this->value;
     }
 
+    /** @internal */
     public function level(): ErrorCorrection
     {
         return $this->level;
     }
 
+    /** @internal */
     public function quietZoneModules(): int
     {
         return $this->quietZone;
     }
 
-    /** Modules across, quiet zone included. */
+    /**
+     * Modules across, quiet zone included.
+     *
+     * @internal
+     */
     public function span(): int
     {
         return count($this->modules) + 2 * $this->quietZone;

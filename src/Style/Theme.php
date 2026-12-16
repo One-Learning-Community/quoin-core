@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Quoin\Style;
 
 use Quoin\Decorator\DefaultStyles;
+use Quoin\Exception\{InvalidArgument, InvalidValue};
 use Quoin\Exception\UnknownAttribute;
 use Quoin\Support\Suggest;
 use Quoin\Value\{Color, Edges, Length};
@@ -23,7 +24,7 @@ final class Theme
      */
     public function __construct(
         public readonly string $fontFamily,
-        public readonly float $fontSize,
+        public readonly Length $fontSize,
         public readonly int $fontWeight,
         public readonly Color $color,
         public readonly float $lineHeight,
@@ -35,8 +36,43 @@ final class Theme
         /** The code theme name code blocks use when they name none. */
         public readonly ?string $codeTheme = null,
     ) {
+        self::assertValues($fontSize, $lineHeight, $fontWeight, $minLines, $styles);
         if (trim($monoFamily) === '' || strtolower(trim($monoFamily)) === 'monospace') {
-            throw new \InvalidArgumentException("The mono family must name a real font family, not '$monoFamily': the keyword `monospace` stands for it.");
+            throw new InvalidArgument("The mono family must name a real font family, not '$monoFamily': the keyword `monospace` stands for it.");
+        }
+    }
+
+    /**
+     * The checks a theme and a theme override share; a null value is not set and passes.
+     *
+     * @param array<array-key, mixed> $styles
+     * @internal
+     */
+    public static function assertValues(?Length $fontSize, ?float $lineHeight, ?int $fontWeight, ?int $minLines, array $styles): void
+    {
+        if ($fontSize !== null) {
+            $fontSize->absolute('theme font size');
+            if (!($fontSize->points > 0.0)) {
+                throw InvalidValue::for('theme font size', (string) $fontSize)->because('it must be positive');
+            }
+        }
+        if ($lineHeight !== null && !(is_finite($lineHeight) && $lineHeight > 0.0)) {
+            throw InvalidValue::for('theme line height', InvalidValue::number($lineHeight))->because('it must be a finite number above 0');
+        }
+        if ($fontWeight !== null && ($fontWeight < 1 || $fontWeight > 1000)) {
+            throw InvalidValue::for('theme font weight', (string) $fontWeight)->because('it must be a whole number from 1 to 1000');
+        }
+        if ($minLines !== null && $minLines < 1) {
+            throw InvalidValue::for('theme min lines', (string) $minLines)->because('it must be 1 or more');
+        }
+        foreach ($styles as $name => $style) {
+            if (!is_string($name) || $name === '') {
+                throw InvalidValue::for('theme styles name', (string) $name)->because('styles must be keyed by a non-empty style name');
+            }
+            if (!$style instanceof Style) {
+                throw InvalidValue::for('theme styles value', get_debug_type($style))->withContext('"' . $name . '"')->because('each entry in styles must be a Style');
+            }
+            self::assertStyleName($name);
         }
     }
 
@@ -44,7 +80,7 @@ final class Theme
     {
         return new self(
             fontFamily: 'Inter',
-            fontSize: 10.0,
+            fontSize: pt(10),
             fontWeight: 400,
             color: Color::parse('slate-900'),
             lineHeight: 1.4,
@@ -56,7 +92,7 @@ final class Theme
     public function heading(int $level): Style
     {
         $size = self::HEADING_SIZES[$level]
-            ?? throw new \InvalidArgumentException(sprintf('Heading level must be 1-4, got %d.', $level));
+            ?? throw new InvalidArgument(sprintf('Heading level must be 1-4, got %d.', $level));
 
         return Style::make(
             fontSize: pt($size),
@@ -77,7 +113,11 @@ final class Theme
         return Style::make(margin: Edges::of(Length::zero(), Length::zero(), $this->paragraph()->margin->bottom ?? Length::zero(), Length::zero()));
     }
 
-    /** The style a span takes: its base (if any), its named style (if any), then its own overrides. */
+    /**
+     * The style a span takes: its base (if any), its named style (if any), then its own overrides.
+     *
+     * @internal
+     */
     public function spanStyle(\Quoin\Span $span): Style
     {
         if ($span->styleName === null) {
@@ -95,14 +135,18 @@ final class Theme
         return $this->withStyles($styles);
     }
 
-    /** Rejects style names that could never be resolved. */
+    /**
+     * Rejects style names that could never be resolved.
+     *
+     * @internal
+     */
     public static function assertStyleName(string $name): void
     {
         if (preg_match('/\s/', $name) === 1) {
-            throw new \InvalidArgumentException("Style name '$name' must not contain whitespace; it could never be resolved.");
+            throw new InvalidArgument("Style name '$name' must not contain whitespace; it could never be resolved.");
         }
         if (str_contains($name, '?')) {
-            throw new \InvalidArgumentException("Style name '$name' must not contain '?'; it could never be resolved.");
+            throw new InvalidArgument("Style name '$name' must not contain '?'; it could never be resolved.");
         }
     }
 
@@ -118,7 +162,7 @@ final class Theme
         }
         $theme = $this->with(
             fontFamily: $o->fontFamily,
-            fontSize: $o->fontSize?->points,
+            fontSize: $o->fontSize,
             fontWeight: $o->fontWeight,
             color: $o->color,
             lineHeight: $o->lineHeight,
@@ -166,7 +210,7 @@ final class Theme
 
     public function with(
         ?string $fontFamily = null,
-        ?float $fontSize = null,
+        ?Length $fontSize = null,
         ?int $fontWeight = null,
         ?Color $color = null,
         ?float $lineHeight = null,

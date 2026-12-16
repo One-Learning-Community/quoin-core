@@ -11,6 +11,7 @@ use Quoin\Backend\PhpPdf\{PhpPdfBackend, TaggingSupport};
 use Quoin\Exception\{InvalidStructure, UnsupportedFeature};
 use Quoin\Export\{Encryption, PdfOptions};
 use Quoin\Paint\DocumentMeta;
+use Quoin\Support\AltText;
 use Quoin\Markup\{Markup, MarkupOptions};
 use Quoin\Tests\Support\{PdfInspector, StructTree, TestImages};
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
@@ -216,7 +217,7 @@ final class TaggedPdfTest extends TestCase
     {
         $tree = self::tree($this->small(
             ListNode::unordered('One'),
-            Text::spans(Span::text('See '), new Span('the site', href: 'https://example.com'), Span::text(' now.')),
+            Text::spans(Span::text('See '), Span::link('the site', 'https://example.com'), Span::text(' now.')),
         ));
         self::assertSame(['L', 'P', 'Link'], array_column($tree, 'role'));
         self::assertTrue($tree[2]['objr']);
@@ -252,7 +253,7 @@ final class TaggedPdfTest extends TestCase
 
     public function test_an_inline_link_is_described_by_its_own_text(): void
     {
-        $doc = $this->small(Text::spans(Span::text('See '), new Span('the site', href: 'https://example.com'), Span::text(' now and later.')));
+        $doc = $this->small(Text::spans(Span::text('See '), Span::link('the site', 'https://example.com'), Span::text(' now and later.')));
         self::assertSame(['the site'], self::contents($doc->toPdf(new PdfOptions(tagged: true))->bytes()));
     }
 
@@ -336,8 +337,8 @@ final class TaggedPdfTest extends TestCase
         $qr = QrCode::make('https://example.com');
         self::assertSame(['Link to the example site'], array_column(self::figures($qr->alt('Link to the example site')), 'alt'));
         self::assertSame(['QR code: https://example.com'], array_column(self::figures($qr), 'alt'));
-        self::assertSame(['QR code: https://example.com'], array_column(self::figures($qr->alt(' ')), 'alt'));
-        self::assertSame('QR code', QrCode::fromModules([[true, false], [false, true]])->label());
+        self::assertSame([], self::figures($qr->alt(' ')), 'a blank alt is decorative: an artifact, no Figure');
+        self::assertSame('QR code', AltText::spoken(QrCode::fromModules([[true, false], [false, true]])));
         self::assertSame('Kept', $qr->alt('Kept')->errorCorrection('H')->altText(), 'alt survives re-encoding');
     }
 
@@ -459,9 +460,9 @@ final class TaggedPdfTest extends TestCase
     public function test_an_old_php_pdf_warns_and_writes_an_untagged_pdf(): void
     {
         $warnings = [];
-        $pdf = $this->document()->toPdf(new PdfOptions(onWarning: function (string $m) use (&$warnings): void {
+        $pdf = $this->document()->export(new \Quoin\Export\PdfExporter($this->oldBackend()), new PdfOptions(onWarning: function (string $m) use (&$warnings): void {
             $warnings[] = $m;
-        }, backend: $this->oldBackend(), tagged: true))->bytes();
+        }, tagged: true))->bytes();
 
         self::assertCount(1, $warnings);
         self::assertStringContainsString('tagged output', $warnings[0]);
@@ -472,7 +473,7 @@ final class TaggedPdfTest extends TestCase
 
     public function test_an_old_php_pdf_without_a_warning_callback_still_writes_a_pdf(): void
     {
-        $pdf = $this->document()->toPdf(new PdfOptions(backend: $this->oldBackend(), tagged: true))->bytes();
+        $pdf = $this->document()->export(new \Quoin\Export\PdfExporter($this->oldBackend()), new PdfOptions(tagged: true))->bytes();
         self::assertSame([], StructTree::of($pdf));
     }
 
@@ -480,7 +481,7 @@ final class TaggedPdfTest extends TestCase
     {
         $this->expectException(UnsupportedFeature::class);
         $this->expectExceptionMessage('tagged output');
-        $this->document()->toPdf(new PdfOptions(strict: true, backend: $this->oldBackend(), tagged: true));
+        $this->document()->export(new \Quoin\Export\PdfExporter($this->oldBackend()), new PdfOptions(strict: true, tagged: true));
     }
 
     public function test_support_check_passes_with_the_installed_php_pdf(): void
@@ -641,7 +642,7 @@ final class TaggedPdfTest extends TestCase
     {
         $image = Image::bytes(TestImages::png(4, 4));
         self::assertFalse($image->isDecorative());
-        self::assertSame('', $image->altText());
+        self::assertNull($image->altText());
         self::assertTrue($image->alt('')->isDecorative());
         self::assertTrue($image->alt('  ')->isDecorative());
         self::assertSame('', $image->alt('')->altText());
@@ -1010,9 +1011,9 @@ final class TaggedPdfTest extends TestCase
             }
         };
         $warnings = [];
-        $pdf = $this->document()->toPdf(new PdfOptions(onWarning: function (string $m) use (&$warnings): void {
+        $pdf = $this->document()->export(new \Quoin\Export\PdfExporter($backend), new PdfOptions(onWarning: function (string $m) use (&$warnings): void {
             $warnings[] = $m;
-        }, backend: $backend, tagged: true))->bytes();
+        }, tagged: true))->bytes();
         self::assertCount(1, $warnings);
         self::assertStringContainsString('cannot write a structure tree', $warnings[0]);
         self::assertSame([], StructTree::of($pdf));
@@ -1047,9 +1048,9 @@ final class TaggedPdfTest extends TestCase
         };
         $warnings = [];
         try {
-            $this->document()->toPdf(new PdfOptions(onWarning: function (string $m) use (&$warnings): void {
+            $this->document()->export(new \Quoin\Export\PdfExporter($backend), new PdfOptions(onWarning: function (string $m) use (&$warnings): void {
                 $warnings[] = $m;
-            }, backend: $backend, pdfA: \Quoin\Export\PdfA::A2a));
+            }, pdfA: \Quoin\Export\PdfA::A2a));
             self::fail('expected InvalidStructure');
         } catch (InvalidStructure $e) {
             self::assertStringContainsString('"2a"', $e->getMessage());
